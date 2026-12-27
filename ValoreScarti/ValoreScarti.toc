@@ -1,10 +1,11 @@
 ## Interface: 16001
-## Title: Junk Value
-## Notes: Tracks the vendor value of junk and compares it with auction estimates.
-## Version: 1.0.0
+## Title: Junky Forever
+## Notes: Sort loot into vendor, auction, review and keep. Compare net estimates and sell reviewed stacks.
+## Version: 1.1.0
 ## IconTexture: Interface\AddOns\ValoreScarti\Icon
 ## OptionalDeps: Scrap, Auctionator, Auc-Advanced
 ## SavedVariablesPerCharacter: ValoreScartiDB
 
 Inventory.lua
+Merchant.lua
 ValoreScarti.lua
