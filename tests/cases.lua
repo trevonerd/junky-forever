@@ -880,4 +880,28 @@ flush()
 check("Auto open disabled", not ValoreScartiPanel.shown)
 SlashCmdList.VALORESCARTI()
 check("Slash toggle works", ValoreScartiPanel.shown)
+local function hasLabel(parent, text)
+    for _, frame in ipairs(frames) do
+        if frame.kind == "Label" and frame.parent == parent and frame.text == text then
+            return true
+        end
+    end
+    return false
+end
+
+prices[bag[1].hyperlink] = 1000
+for _, pair in ipairs({ { "split", "V 60   AH 950" }, { "combined", "1010" }, { "vendor", "60" } }) do
+    s.hudTotal = pair[1]
+    fire("BAG_UPDATE_DELAYED")
+    flush()
+    check("Plain tracker total in " .. pair[1] .. " mode", hasLabel(ValoreScartiHUD, pair[2]))
+end
+local header
+for _, frame in ipairs(frames) do
+    if frame.parent == ValoreScartiPanel and hasLabel(frame, "Junky Forever") then
+        header = frame
+        break
+    end
+end
+check("Plain panel auction total", header and hasLabel(header, "V 60   AH 950   Review 0"))
 print("Passed", count)

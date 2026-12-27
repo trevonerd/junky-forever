@@ -732,13 +732,13 @@ refresh = function()
     local entries, _, waiting, breakdown, t = addon.Scan(settings, marks, view == "all", showList)
     pending, hudBreakdown, totals = waiting, breakdown, t
     local suffix = next(waiting) and " +" or ""
-    local split = "V " .. coin(t.vendor, 11) .. "   AH ~" .. coin(t.auction, 11)
+    local split = "V " .. coin(t.vendor, 11) .. "   AH " .. coin(t.auction, 11)
     if settings.hud then
         updateHud(
             (
                 settings.hudTotal == "split" and split
                 or settings.hudTotal == "vendor" and coin(t.vendor, 12)
-                or "~" .. coin(t.vendor + t.auction, 12)
+                or coin(t.vendor + t.auction, 12)
             ) .. suffix
         )
     end

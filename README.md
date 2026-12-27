@@ -30,7 +30,7 @@ At the auction house, open the Auction view and click **List** to select a stack
 
 ## Development
 
-Use Python 3 and `python -m pip install lupa==2.9`. Run `python tests/run.py` from the root, then `python package.py` and `python tests/run.py Junky-Forever-1.1.0.zip`. These Lua 5.1 checks simulate game APIs. They do not cover the live client, actual server limits, gamepad navigation or taint.
+Use Python 3 and `python -m pip install lupa==2.9`. Run `python tests/run.py` from the root, then `python package.py` and `python tests/run.py Junky-Forever-1.1.1.zip`. These Lua 5.1 checks simulate game APIs. They do not cover the live client, actual server limits, gamepad navigation or taint.
 
 For rollback, exit WoW, back up each character's ValoreScarti SavedVariables and the addon directory before updating. Restore both backups together to revert.
 

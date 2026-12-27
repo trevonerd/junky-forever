@@ -1,3 +1,7 @@
+# Junky Forever 1.1.1
+
+Removed the tilde before auction and combined totals in the floating tracker and bag panel. Prices and selling rules are unchanged.
+
 # Junky Forever 1.1.0
 
 - Review Vendor, Auction, Review and Keep decisions with a reason for each stack.
