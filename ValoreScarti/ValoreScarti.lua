@@ -217,6 +217,42 @@ local options = CreateFrame("Frame", nil, panel)
 options:SetAllPoints(list)
 options:Hide()
 
+-- Let Forever own focus, input bindings and scrolling. Only this window
+-- participates in navigation, never the always-visible floating tracker.
+local pad = { enabled = false, steps = {}, linked = 0 }
+local function gamepadManager()
+    if InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() then
+        local manager = GamepadMode and GamepadMode.FrameControlsManager
+        if manager and manager.FrameShown and manager.FrameHidden then
+            return manager
+        end
+    end
+end
+
+local function restricted()
+    return InCombatLockdown()
+        or (
+            C_RestrictedActions
+            and C_RestrictedActions.IsAddOnRestrictionActive
+            and Enum.AddOnRestrictionType
+            and Enum.AddOnRestrictionType.Combat
+            and C_RestrictedActions.IsAddOnRestrictionActive(Enum.AddOnRestrictionType.Combat)
+        )
+end
+
+local accent = panel:CreateTexture(nil, "OVERLAY")
+accent:SetPoint("TOPLEFT", 0, 0)
+accent:SetPoint("TOPRIGHT", 0, 0)
+accent:SetHeight(2)
+accent:SetColorTexture(unpack(brass))
+accent:Hide()
+function panel:FocusGamepad()
+    accent:Show()
+end
+function panel:UnfocusGamepad()
+    accent:Hide()
+end
+
 local refresh
 local function scheduleRefresh()
     if queued then
@@ -227,6 +263,11 @@ local function scheduleRefresh()
         queued = false
         refresh()
     end)
+end
+
+local function clampOption(option, value)
+    local minimum = (option == "gain" or option == "reserve") and 0 or 1
+    return math.max(minimum, math.min(99, value))
 end
 
 local function numberField(text, option, x, y)
@@ -246,8 +287,7 @@ local function numberField(text, option, x, y)
         local value = tonumber(self:GetText())
         invalidate()
         if value then
-            settings[option] =
-                math.max((option == "gain" or option == "reserve") and 0 or 1, math.min(99, value))
+            settings[option] = clampOption(option, value)
         end
         self:SetNumber(settings[option])
         scheduleRefresh()
@@ -257,6 +297,22 @@ local function numberField(text, option, x, y)
         self:SetNumber(settings[option])
         self:ClearFocus()
     end)
+    -- Pad users can change thresholds without opening the virtual keyboard.
+    local function step(delta, offset)
+        local b = control(options, 30, 26, delta < 0 and "-" or "+")
+        b:SetPoint("LEFT", box, "RIGHT", offset, 0)
+        b:Hide()
+        b:SetScript("OnClick", function()
+            box:ClearFocus()
+            settings[option] = clampOption(option, settings[option] + delta)
+            box:SetNumber(settings[option])
+            invalidate()
+            refresh()
+        end)
+        pad.steps[b] = box
+    end
+    step(-1, 10)
+    step(1, 46)
     return box
 end
 
@@ -485,6 +541,68 @@ local bulk = control(list, 240, 26, "Sell vendor items")
 bulk:SetPoint("BOTTOMRIGHT", 0, 0)
 local cancel = control(list, 76, 26, "Cancel")
 cancel:SetPoint("RIGHT", bulk, "LEFT", -8, 0)
+-- FrameShown discovers existing children. Rebuild only if new rows have
+-- been allocated. Hidden controls are filtered by SmartNavigation itself.
+local function syncPad()
+    local manager = gamepadManager()
+    local enabled = manager ~= nil
+    if enabled ~= pad.enabled then
+        pad.enabled = enabled
+        -- Align the filter with the item column for vertical D-pad travel.
+        filter:SetWidth(enabled and 270 or 106)
+        for b in pairs(pad.steps) do
+            b:SetShown(enabled)
+        end
+    end
+    if not manager then
+        pad.manager, pad.selected = nil, nil
+        accent:Hide()
+        return
+    end
+    if optionsOpen then
+        for b, box in pairs(pad.steps) do
+            b:SetEnabled(box:IsEnabled())
+        end
+    end
+    if restricted() then
+        return
+    end
+    if not panel:IsVisible() then
+        if pad.manager then
+            pad.manager:FrameHidden(panel)
+            pad.manager = nil
+        end
+        return
+    end
+    -- Nearest-neighbor navigation can otherwise jump diagonally to the
+    -- bulk sale button instead of the selected stack's action.
+    if SmartNavigation_AddBidirectionalJumpNavigationOverride and SMART_NAV_INPUT_DIRECTION then
+        for i = pad.linked + 1, #rows do
+            SmartNavigation_AddBidirectionalJumpNavigationOverride(
+                rows[i].item,
+                SMART_NAV_INPUT_DIRECTION.RIGHT,
+                rows[i].sell
+            )
+        end
+        pad.linked = #rows
+    end
+    local nav = SmartNavigation
+    local busy = seller.busy()
+    local target = (preview or busy) and cancel or optionsOpen and checkboxes.gray or filter
+    local opening = pad.manager ~= manager
+    if opening then
+        manager:FrameShown(panel)
+        pad.manager = manager
+    elseif pad.rows ~= #rows and nav and nav.RefreshButtonGroups then
+        nav:RefreshButtonGroups(panel)
+    end
+    local resetFocus = opening or pad.target ~= target or pad.lostRow or (busy and not pad.busy)
+    if nav and nav.SetTargetButtonForFrame and resetFocus then
+        nav:SetTargetButtonForFrame(panel, target)
+    end
+    pad.rows, pad.target, pad.busy, pad.lostRow = #rows, target, busy, nil
+end
+
 local plans = { vendor = "Vendor", auction = "Auction", keep = "Keep", review = "Review" }
 local function snapshot(entries)
     local q, total = {}, 0
@@ -501,13 +619,32 @@ local function previewSale(queue, amount, single)
     lastMessage = nil
     refresh()
 end
-cancel:SetScript("OnClick", function()
+local function cancelSale()
     invalidate()
     seller.cancel()
     refresh()
-end)
+end
+cancel:SetScript("OnClick", cancelSale)
+
+function panel:SmartNavigationCloseHandler()
+    if preview or seller.busy() then
+        cancelSale()
+    elseif optionsOpen then
+        showOptions(false)
+        refresh()
+    else
+        self:Hide()
+    end
+    return true
+end
 bulk:SetScript("OnClick", function()
-    if not ready() or seller.busy() then
+    if
+        not ready()
+        or seller.busy()
+        or not bulk:IsVisible()
+        or not bulk:IsEnabled()
+        or (gamepadManager() and restricted())
+    then
         return
     end
     if preview then
@@ -530,7 +667,13 @@ local function handleRow(row, button)
     local e = row.entry
     local pressed = button.pressedEntry
     button.pressedEntry = nil
-    if seller.busy() or preview then
+    if
+        seller.busy()
+        or preview
+        or not button:IsVisible()
+        or not button:IsEnabled()
+        or (gamepadManager() and restricted())
+    then
         return
     end
     if pressed and not addon.Same(pressed, e) then
@@ -544,7 +687,7 @@ local function handleRow(row, button)
             status:SetText("Select this stack in the auction window.")
         end
     elseif ready() and not e.protection and e.value > 0 then
-        if e.plan == "vendor" and e.quality < 3 then
+        if e.plan == "vendor" and e.quality < 3 and not gamepadManager() then
             lastMessage = nil
             seller.start({ e }, settings, marks, true)
             refresh()
@@ -562,9 +705,40 @@ local function createRow(index)
         fill(row, "BACKGROUND", { 0.059, 0.077, 0.107, 1 })
     end
     local item = CreateFrame("Button", nil, row)
+    row.item = item
     item:SetPoint("LEFT", 7, 0)
     item:SetSize(275, rowHeight)
     item:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    function item:CopyAction()
+        local e = row.entry
+        if preview or seller.busy() then
+            return "Finish or cancel the sale first."
+        elseif not e.guid then
+            return "No copy ID."
+        elseif marks.copies[e.guid] ~= nil then
+            return "Select to restore automatic rules.", nil, true
+        elseif e.protection and e.protection ~= "Kept by you" then
+            return "Protected."
+        elseif e.reason then
+            return "Select to keep this copy.", false, true
+        end
+        return "Select to mark this copy as junk.", true, true
+    end
+    function item:OnSmartNavClick()
+        if not gamepadManager() or restricted() or not self:IsVisible() or GetCursorInfo() then
+            return
+        end
+        local e = row.entry
+        local _, value, allowed = self:CopyAction()
+        if allowed then
+            invalidate()
+            marks.copies[e.guid] = value
+            marks.ids[e.guid] = value ~= nil and e.id or nil
+            leave(self)
+            pad.lostRow = true
+            refresh()
+        end
+    end
     item:SetScript("OnEnter", function(self)
         local entry = row.entry
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -574,8 +748,15 @@ local function createRow(index)
             GameTooltip:SetText(entry.name)
         end
 
-        GameTooltip:AddLine("Right-click to mark or keep this copy.", unpack(muted))
-        GameTooltip:AddLine("Shift-right-click resets. Ctrl-right-click applies to all copies.", unpack(muted))
+        if gamepadManager() then
+            GameTooltip:AddLine(self:CopyAction(), unpack(brass))
+        else
+            GameTooltip:AddLine("Right-click to mark or keep this copy.", unpack(muted))
+            GameTooltip:AddLine(
+                "Shift-right-click resets. Ctrl-right-click applies to all copies.",
+                unpack(muted)
+            )
+        end
         if entry.source then
             GameTooltip:AddLine(
                 entry.source .. " cached, age unknown. Gross " .. coin(entry.market, 11),
@@ -681,9 +862,20 @@ local function createRow(index)
     return row
 end
 
+function panel:SmartNavigationOnSelect(button)
+    pad.selected = button
+end
+
 local function drawRow(index, e, canClick)
     local row = rows[index] or createRow(index)
     rows[index] = row
+    if
+        pad.manager
+        and (pad.selected == row.item or pad.selected == row.sell)
+        and not addon.Same(row.entry, e)
+    then
+        pad.lostRow = true
+    end
     row.entry = e
     row.icon:SetTexture(e.icon)
     row.name:SetText((e.count > 1 and e.count .. " × " or "") .. e.name)
@@ -744,6 +936,9 @@ refresh = function()
     end
     summary:SetText(split .. "   Review " .. t.review .. suffix)
     if not showList then
+        if panel:IsShown() then
+            syncPad()
+        end
         return
     end
     local busy = seller.busy()
@@ -757,6 +952,9 @@ refresh = function()
         end
     end
     for i = n + 1, #rows do
+        if pad.selected == rows[i].item or pad.selected == rows[i].sell then
+            pad.lostRow = true
+        end
         rows[i]:Hide()
     end
     content:SetHeight(math.max(1, n * rowHeight))
@@ -782,7 +980,8 @@ refresh = function()
     elseif preview then
         local e = preview.queue[1]
         status:SetText(
-            preview.single and ("Vendor " .. e.name .. " × " .. e.count .. "? Current plan: " .. plans[e.plan])
+            preview.single
+                    and ("Vendor " .. e.name .. " × " .. e.count .. "? Current plan: " .. plans[e.plan])
                 or "Check the Vendor rows before confirming. Locked and unidentified stacks are skipped."
         )
     elseif lastMessage then
@@ -791,11 +990,16 @@ refresh = function()
         status:SetText("Some item data is still loading.")
     elseif atAH() then
         status:SetText("List opens Blizzard's sell panel. Check quantity and price before posting.")
+    elseif gamepadManager() then
+        status:SetText(
+            "D-pad to move   •   Select an item to mark or keep it   •   Triggers to switch windows"
+        )
     elseif atMerchant() then
         status:SetText("Vendor? overrides the plan for one stack after confirmation.")
     else
         status:SetText("AH estimates assume a sale. Right-click a stack to mark or keep it.")
     end
+    syncPad()
 end
 
 local function togglePanel()
@@ -819,8 +1023,20 @@ filter:SetScript("OnClick", function()
     scroll:SetVerticalScroll(0)
     refresh()
 end)
+-- UIParent can hide and restore the window independently of /junky.
+panel:SetScript("OnShow", function()
+    if settings and gamepadManager() then
+        C_Timer.After(0, function()
+            if panel:IsVisible() and not pad.manager then
+                syncPad()
+            end
+        end)
+    end
+end)
 panel:SetScript("OnHide", function(self)
     self:StopMovingOrSizing()
+    pad.selected = nil
+    syncPad()
     blur()
     invalidate()
     seller.cancel()
@@ -874,6 +1090,8 @@ hud:SetScript("OnHide", leave)
 local events = CreateFrame("Frame")
 pcall(events.RegisterEvent, events, "PLAYER_SPECIALIZATION_CHANGED")
 pcall(events.RegisterEvent, events, "PLAYER_TALENT_UPDATE")
+pcall(events.RegisterEvent, events, "INPUT_DEVICE_INTERFACE_TRANSITION")
+pcall(events.RegisterEvent, events, "GAME_PAD_ACTIVE_CHANGED")
 for _, event in ipairs({
     "ADDON_LOADED",
     "PLAYER_ENTERING_WORLD",
@@ -964,6 +1182,20 @@ events:SetScript("OnEvent", function(_, event, item, success)
         elseif item == "Auctionator" or item == "Auc-Advanced" then
             scheduleRefresh()
         end
+    elseif event == "INPUT_DEVICE_INTERFACE_TRANSITION" or event == "GAME_PAD_ACTIVE_CHANGED" then
+        -- The native manager resets during a style switch. Wait for its
+        -- initialization before handing it the visible frame again.
+        if event == "INPUT_DEVICE_INTERFACE_TRANSITION" then
+            pad.manager = nil
+        end
+        if
+            panel:IsShown()
+            and (event == "INPUT_DEVICE_INTERFACE_TRANSITION" or pad.manager or gamepadManager())
+        then
+            invalidate()
+            seller.cancel()
+            scheduleRefresh()
+        end
     elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_MONEY" then
         if preview and event == "BAG_UPDATE_DELAYED" then
             invalidate()
@@ -1016,7 +1248,13 @@ events:SetScript("OnEvent", function(_, event, item, success)
             invalidate()
             seller.cancel()
         end
-        if panel:IsShown() and atMerchant() then
+        if event == "PLAYER_REGEN_ENABLED" then
+            if panel:IsShown() then
+                scheduleRefresh()
+            else
+                syncPad()
+            end
+        elseif panel:IsShown() and atMerchant() then
             scheduleRefresh()
         end
     elseif event ~= "GET_ITEM_INFO_RECEIVED" or (success and pending and pending[item]) then

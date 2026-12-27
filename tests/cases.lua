@@ -295,6 +295,9 @@ function F:Hide()
     self.shown = false
     self:fire("OnHide")
 end
+function F:IsVisible()
+    return self.shown and (not self.parent or self.parent:IsVisible())
+end
 function F:IsShown()
     return self.shown
 end

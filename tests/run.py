@@ -10,4 +10,5 @@ for target, name in [('inv','Inventory'), ('merchant','Merchant'), ('ui','Valore
     src = 'ValoreScarti/'+name+'.lua'
     data = archive.read(src) if archive else Path(src).read_bytes()
     lua.globals()[target] = lua.compile(data.decode(),name='@'+src)
-lua.execute(Path('tests/cases.lua').read_text() + '\n' + Path('tests/matrix.lua').read_text())
+suites = ("cases", "controller", "matrix")
+lua.execute("\n".join(Path(f"tests/{suite}.lua").read_text() for suite in suites))

@@ -8,7 +8,7 @@ root = Path("ValoreScarti")
 files = ["Icon.tga", "Inventory.lua", "Merchant.lua", "ValoreScarti.lua", "ValoreScarti.toc"]
 toc = (root / files[-1]).read_text()
 assert re.findall(r"^(.+\.lua)$", toc, re.M) == files[1:-1]
-version = re.search(r"^## Version: (\d+\.\d+\.\d+)$", toc, re.M)[1]
+version = re.search(r"^## Version: (\d+\.\d+\.\d+(?:-(?:alpha|beta)\.[1-9]\d*)?)$", toc, re.M)[1]
 out = Path(f"Junky-Forever-{version}.zip")
 with ZipFile(out, "w") as archive:
     for name in files:

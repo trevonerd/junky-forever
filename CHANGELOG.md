@@ -1,3 +1,13 @@
+# Junky Forever 1.2.0-beta.1
+
+- Navigate the bag window and options with WoW Forever's native gamepad controls.
+- Select an item to keep, mark or reset that copy. Move right to its sale or listing action.
+- Adjust numeric settings with minus and plus buttons in controller mode.
+- Review single sales and batches with Cancel selected first. Back cancels, returns to the list or closes the window.
+- Restore window navigation after combat and input style changes. No custom key bindings are required.
+
+Tested with simulated WoW APIs. Physical controller and live merchant testing are still pending.
+
 # Junky Forever 1.1.1
 
 Removed the tilde before auction and combined totals in the floating tracker and bag panel. Prices and selling rules are unchanged.

@@ -4,13 +4,23 @@ Bag cleanup for World of Warcraft Forever 1.60.1. [CurseForge](https://www.curse
 
 Install the release ZIP with CurseForge or copy `ValoreScarti` into `World of Warcraft/_forever_/Interface/AddOns`. The folder name preserves your settings. Type **/junky**, **/junkvalue** or **/scarti**. Drag the tracker to move it. Escape closes the list.
 
+## Controller mode (1.2.0 beta)
+
+Enable the Gamepad UI in WoW Forever. Junky joins the game's window navigation when it opens. The floating tracker stays out of the focus cycle. At a merchant the list opens automatically by default. To open it elsewhere, put a macro containing `/junky` on your gamepad action bar.
+
+- Move with the D-pad, scroll the list with the right stick and switch windows with the triggers. The gold top edge shows when Junky has focus.
+- Press the bottom face button (A / Cross) on an item name to keep or mark that copy. Select it again in **All items** to clear the copy override. The tooltip shows the next action.
+- Move right to the row's **Sell**, **Vendor?** or **List** button. Even a single vendor stack needs confirmation in controller mode. Focus starts on **Cancel**. Move right to **Confirm** to sell. **List** only stages the auction.
+- Press the right face button (B / Circle) to cancel a preview or stop the next sale, return from Options or close the window. Closing cannot reverse a completed sale.
+- Use **−** and **+** next to numeric options. Switching input styles cancels any current preview or remaining batch. The addon leaves your bindings alone.
+
 ## Sell at a merchant
 
 Open the list to see your plan. The lower-left button cycles through Plan, Vendor, Auction, Review and All items. All items also shows gear outside the rules. Quest items are excluded.
 
 Click **Sell vendor items** to preview eligible stacks and their total. Review the rows and click **Confirm**. The batch sells only the captured vendor stacks with a reliable item GUID. Each request waits for the slot to empty and the exact payment to arrive. Closing the panel, combat, a changed stack or a timeout stops further sales. Cancel stops the next request. It cannot undo completed sales. Start small and check the merchant's buyback tab if you need to recover a recent sale.
 
-**Sell** sells an individual vendor stack. **Vendor?** asks you to confirm an exception such as vendoring an auction candidate. A protected stack cannot be sold until the protection is cleared.
+In mouse mode, **Sell** sells an individual vendor stack. **Vendor?** asks you to confirm an exception such as vendoring an auction candidate. A protected stack cannot be sold until the protection is cleared.
 
 ## Keep the right gear and supplies
 
@@ -30,7 +40,7 @@ At the auction house, open the Auction view and click **List** to select a stack
 
 ## Development
 
-Use Python 3 and `python -m pip install lupa==2.9`. Run `python tests/run.py` from the root, then `python package.py` and `python tests/run.py Junky-Forever-1.1.1.zip`. These Lua 5.1 checks simulate game APIs. They do not cover the live client, actual server limits, gamepad navigation or taint.
+Use Python 3 and `python -m pip install lupa==2.9`. Run `python tests/run.py` from the root, then `python package.py` and `python tests/run.py Junky-Forever-1.2.0-beta.1.zip`. These Lua 5.1 checks simulate game APIs and controller callbacks. Verify focus travel, held inputs, right-stick scrolling, device disconnect, combat transitions, merchant limits and taint in a live client. The controller integration targets WoW Forever 1.60.1 build 71619.
 
 For rollback, exit WoW, back up each character's ValoreScarti SavedVariables and the addon directory before updating. Restore both backups together to revert.
 
